@@ -1,0 +1,13 @@
+html body{margin:0;background:#edf3f9}
+.xl-wx-preview,.xl-wx-hub{box-sizing:border-box;max-width:430px;margin:0 auto;padding:12px 13px;background:#f9fbfe;color:#142943;font:15px/1.5 system-ui,sans-serif}
+.xl-wx-preview{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.xl-wx-preview[hidden]{display:none}
+.xl-wx-preview .xl-wx-seg{display:flex;flex:0 1 auto;gap:2px;border-radius:999px;padding:3px;background:#e3edf9}
+.xl-wx-preview a,.xl-wx-hub a{color:#184370}
+.xl-wx-preview a{display:flex;align-items:center;text-decoration:none;white-space:nowrap;min-height:34px;padding:4px 10px;border-radius:999px}
+.xl-wx-preview a[aria-current="page"]{color:#fff;background:#1559b7}
+.xl-wx-hub h1{font-size:18px;margin:0 0 12px}
+.xl-wx-hub section{padding:12px 0;border-top:1px solid #e1eaf4}
+.xl-wx-hub section h2{font-size:15px;margin:0 0 6px}
+.xl-wx-hub section a{display:inline-block;padding:8px 18px;margin-right:8px;border-radius:999px;background:#e3edf9;text-decoration:none}
+@media(max-width:390px){.xl-wx-preview{gap:3px;padding-inline:9px}.xl-wx-preview a{padding-inline:6px;font-size:13px}.xl-wx-preview .xl-wx-seg{gap:0}}
