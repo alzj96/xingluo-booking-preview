@@ -41,9 +41,19 @@ const catLabel={photos:"实拍",plan:"布局",area:"大楼",video:"视频"};
 const app=$('#app'),dock=$('#dock'),dialog=$('#dialog'),sheet=$('#sheet');
 const label=property?.name??"房源不可用";
 let cat="photos", index=0, modal="", selected=new Set(property?[property.id]:[]), time="", toastTimer;
-const now=new Date(), y=now.getFullYear(), m=now.getMonth();
+// Broker demo listings use the China appointment clock (UTC+08:00).
+const xlBookingClock=(now=Date.now())=>new Date(now+8*3600000).toISOString();
+const xlFutureSlot=(day,slot,now=Date.now())=>{
+ const clock=xlBookingClock(now),start=String(slot).slice(0,5);
+ return /^\d{4}-\d{2}-\d{2}$/.test(day)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start)&&
+  (day>clock.slice(0,10)||(day===clock.slice(0,10)&&start>clock.slice(11,16)));
+};
+const today=xlBookingClock().slice(0,10);
+const [y,m1]=today.split("-").map(Number),m=m1-1;
+const xlDayOpen=day=>day>=xlBookingClock().slice(0,10)&&!source.blocked.includes(day);
+const xlSlotOpen=(day,slot)=>slots.includes(slot)&&xlDayOpen(day)&&xlFutureSlot(day,slot);
 const pad=n=>String(n).padStart(2,"0"), iso=(yy,mm,dd)=>yy+"-"+pad(mm+1)+"-"+pad(dd);
-const today=iso(y,m,now.getDate()), slots=["10:00–11:00","14:00–15:00","16:00–17:00"];
+const slots=["10:00–11:00","14:00–15:00","16:00–17:00"];
 let date=today, year=y, month=m;
 const labelDate=v=>{const [a,b,c]=v.split("-").map(Number);return a+" 年 "+b+" 月 "+c+" 日"};
 const esvg=p=>Array.isArray(p)?crop(p):p?.url?(p.video?'<video controls playsinline preload="metadata" '+(p.poster?'poster="'+safe(p.poster)+'" ':'')+'src="'+safe(p.url)+'" aria-label="'+safe(p.name)+'"></video>':'<img class="local-media" alt="'+safe(p.name)+'" src="'+safe(p.url)+'">'):'';
@@ -68,12 +78,12 @@ if(params.get("from")==="broker"&&state?.id===listing&&state?.view===(owner?"own
 }
 location.assign("./broker.html?view="+(owner?"owner":"visitor")+"#property-"+encodeURIComponent(listing));}
 function notify(text){clearTimeout(toastTimer);$("#toast").textContent=text;$("#toast").hidden=false;toastTimer=setTimeout(()=>$("#toast").hidden=true,2300);}
-const can=()=>source.acceptsBooking!==false&&selected.size>0&&slots.includes(time)&&date>=today&&!source.blocked.includes(date);
-function cal(){const first=(new Date(year,month,1).getDay()+6)%7,last=new Date(year,month+1,0).getDate();return '<div class="summary"><button class="circle" data-action="month" data-value="-1" aria-label="上一个月">‹</button><b>'+year+' 年 '+(month+1)+' 月</b><button class="circle" data-action="month" data-value="1" aria-label="下一个月">›</button></div><div class="calendar">'+[...'一二三四五六日'].map(v=>'<span>'+v+'</span>').join("")+'<span></span>'.repeat(first)+Array.from({length:last},(_,i)=>i+1).map(n=>{const v=iso(year,month,n),closed=v<today||source.blocked.includes(v);return '<button class="day" data-action="date" data-value="'+v+'" aria-label="'+v+(closed?" 不可预约":"")+'" aria-pressed="'+(date===v)+'" '+(closed?'disabled':'')+'>'+n+'</button>'}).join("")+'</div>'}
+const can=()=>source.acceptsBooking!==false&&selected.size>0&&xlSlotOpen(date,time);
+function cal(){const first=(new Date(year,month,1).getDay()+6)%7,last=new Date(year,month+1,0).getDate();return '<div class="summary"><button class="circle" data-action="month" data-value="-1" aria-label="上一个月">‹</button><b>'+year+' 年 '+(month+1)+' 月</b><button class="circle" data-action="month" data-value="1" aria-label="下一个月">›</button></div><div class="calendar">'+[...'一二三四五六日'].map(v=>'<span>'+v+'</span>').join("")+'<span></span>'.repeat(first)+Array.from({length:last},(_,i)=>i+1).map(n=>{const v=iso(year,month,n),closed=!xlDayOpen(v);return '<button class="day" data-action="date" data-value="'+v+'" aria-label="'+v+(closed?" 不可预约":"")+'" aria-pressed="'+(date===v)+'" '+(closed?'disabled':'')+'>'+n+'</button>'}).join("")+'</div>'}
 function open(t){modal=t;renderSheet();if(!dialog.open)dialog.showModal()}
 function renderSheet(){let title="", html="";
 if(modal==="gallery"){const list=usable(set[cat]),p=list[index];title=Array.isArray(p)?p[1]:p?.caption?.trim()||catLabel[cat];html='<div class="gallery-img '+(cat==="plan"?"plan":"")+'">'+esvg(p)+'</div>'+(cat==="video"&&Array.isArray(p)?'<p class="muted">公开演示仅展示占位，未接入源视频。</p>':'')+(list.length>1?'<div class="gallery-controls"><button class="pill" data-action="prev">上一张</button><span class="muted">'+(index+1)+' / '+list.length+'</span><button class="pill" data-action="next">下一张</button></div>':'')}
-if(modal==="booking"){title="预约看房";html='<section class="card"><h2>选择要看的房源</h2>'+all.map(x=>'<label class="tick"><input type="checkbox" data-home="'+safe(x.id)+'" '+(selected.has(x.id)?"checked":"")+'>'+safe(x.name)+'</label>').join("")+'</section><section class="card"><h2>选择日期</h2>'+cal()+(source.blocked.includes(date)?'<p class="muted panel-note">当天不可预约，请选择其他日期。</p>':'<div class="chips">'+slots.map(v=>'<button class="pill" data-action="time" data-value="'+v+'" aria-pressed="'+(time===v)+'">'+v+'</button>').join("")+'</div>')+'</section><button class="pill blue wide" data-action="submit" '+(can()?"":"disabled")+'>提交预约</button><p class="demo">只演示流程，不发送预约或收集手机号。</p>'}
+if(modal==="booking"){if(time&&!xlSlotOpen(date,time))time="";title="预约看房";html='<section class="card"><h2>选择要看的房源</h2>'+all.map(x=>'<label class="tick"><input type="checkbox" data-home="'+safe(x.id)+'" '+(selected.has(x.id)?"checked":"")+'>'+safe(x.name)+'</label>').join("")+'</section><section class="card"><h2>选择日期</h2>'+cal()+(!xlDayOpen(date)?'<p class="muted panel-note">当天不可预约，请选择其他日期。</p>':!slots.some(v=>xlSlotOpen(date,v))?'<p class="muted panel-note">当天没有剩余时段，请选择其他日期。</p>':'<div class="chips">'+slots.map(v=>'<button class="pill" data-action="time" data-value="'+v+'" aria-pressed="'+(time===v)+'" '+(xlSlotOpen(date,v)?'':'disabled')+'>'+v+'</button>').join("")+'</div>')+'</section><button class="pill blue wide" data-action="submit" '+(can()?"":"disabled")+'>提交预约</button><p class="demo">只演示流程，不发送预约或收集手机号。</p>'}
 if(modal==="sent"){title="已模拟提交";html='<section class="card"><h2>'+safe(labelDate(date)+" "+time)+'</h2><p class="muted panel-note">选中 '+selected.size+' 套房源，合并为一条申请。</p></section><button class="pill blue wide" data-action="close">完成</button>'}
 if(modal==="share"){title="分享这套房源";const p=usable(set.photos)[0];html='<section class="card"><span class="tag">分享卡片预览</span>'+(p?'<div class="gallery-img" style="aspect-ratio:5/3;margin:10px 0">'+coverMedia(p)+'</div>':'')+'<h2>'+safe(label)+'</h2></section>'+(listing.startsWith("listing-")?'<p class="muted">新增房源仅保存在当前预览会话，不能向其他人分享。</p>':'<button class="pill blue wide" data-action="copy">复制房源链接</button>')}
 sheet.innerHTML='<div class="grip"></div><div class="sheet-head"><h2>'+safe(title)+'</h2><button class="circle" data-action="close" aria-label="关闭">×</button></div>'+html;}
@@ -87,9 +97,9 @@ if(a==="booking"&&!owner){if(source.acceptsBooking===false){notify("经纪人暂
 if(a==="share"){open(a);return}
 if(a==="close"){dialog.close();return}
 if(a==="month"){const t=new Date(year,month+Number(v),1);year=t.getFullYear();month=t.getMonth();renderSheet();return}
-if(a==="date"&&!source.blocked.includes(v)&&v>=today){if(date!==v)time="";date=v;renderSheet();return}
-if(a==="time"&&slots.includes(v)&&!source.blocked.includes(date)){time=v;renderSheet();return}
-if(a==="submit"&&modal==="booking"&&can()){XLwrite({...XLread(),request:{date,time,homes:all.filter(x=>selected.has(x.id)).map(x=>x.name),state:"待处理"}});open("sent");return}
+if(a==="date"&&xlDayOpen(v)){if(date!==v)time="";date=v;renderSheet();return}
+if(a==="time"&&modal==="booking"){if(xlSlotOpen(date,v))time=v;renderSheet();return}
+if(a==="submit"&&modal==="booking"){if(!can()){renderSheet();return}XLwrite({...XLread(),request:{date,time,homes:all.filter(x=>selected.has(x.id)).map(x=>x.name),state:"待处理"}});open("sent");return}
 if(a==="copy"&&!listing.startsWith("listing-")){const u=new URL("./broker-property.html",location.href);u.searchParams.set("listing",listing);try{await navigator.clipboard.writeText(u.href);dialog.close();notify("已复制房源链接")}catch{sheet.insertAdjacentHTML("beforeend",'<input aria-label="房源链接" readonly value="'+safe(u.href)+'">');sheet.querySelector("input")?.select()}}
 });
 document.addEventListener("change",e=>{const node=e.target.closest("[data-home]");if(!node)return;const i=node.dataset.home;if(!all.some(v=>v.id===i))return;node.checked?selected.add(i):selected.delete(i);const button=sheet.querySelector('[data-action="submit"]');if(button)button.disabled=!can()});
